@@ -11,8 +11,6 @@ project they came from. Open one, stop it, or start it again.
   other people's processes and programs it does not recognise
 - Desktop apps that happen to listen on a port are tucked under "Other apps"
 
-"Portside" is a working name.
-
 ## Download
 
 See [blue-hex.github.io/portside](https://blue-hex.github.io/portside/).

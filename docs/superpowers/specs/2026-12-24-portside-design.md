@@ -1,7 +1,5 @@
 # Portside: design
 
-"Portside" is a working name. Its availability has not been checked.
-
 ## Intent
 
 An open-source tray / menu bar app for developers who lose track of local servers. It answers "what's running on my machine right now?" and lets you open, stop or restart it.
