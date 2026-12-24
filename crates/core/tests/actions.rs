@@ -99,6 +99,19 @@ fn restart_reports_why_it_cannot() {
     }
 }
 
+/// Our environment plus the variable that makes `serve_helper` listen. Windows
+/// cannot open a socket without its system variables, so keep them all.
+fn environment_serving(port: u16) -> Vec<OsString> {
+    std::env::vars_os()
+        .map(|(mut pair, value)| {
+            pair.push("=");
+            pair.push(value);
+            pair
+        })
+        .chain([OsString::from(format!("PORTSIDE_TEST_SERVE={port}"))])
+        .collect()
+}
+
 #[test]
 fn restart_runs_the_command_again_with_its_environment() {
     let port = free_port();
@@ -107,15 +120,7 @@ fn restart_runs_the_command_again_with_its_environment() {
         &[exe.to_str().unwrap(), "serve_helper", "--exact"],
         std::env::current_dir().unwrap(),
     );
-    again.env = std::env::vars_os()
-        .map(|(k, v)| {
-            let mut pair = k;
-            pair.push("=");
-            pair.push(v);
-            pair
-        })
-        .chain([OsString::from(format!("PORTSIDE_TEST_SERVE={port}"))])
-        .collect();
+    again.env = environment_serving(port);
     restart(port, &again).unwrap();
     wait_until_listening(port);
 
@@ -179,10 +184,7 @@ fn a_server_still_booting_is_shown_as_starting() {
         &[exe.to_str().unwrap(), "serve_helper", "--exact"],
         std::env::current_dir().unwrap(),
     );
-    slow.env = vec![OsString::from(format!(
-        "PORTSIDE_TEST_SERVE={}",
-        free_port()
-    ))];
+    slow.env = environment_serving(free_port());
     let started = restart(free_port(), &slow).unwrap();
     let mut h = History::default();
     h.record(&server_on(3000), Some(slow), 10);
