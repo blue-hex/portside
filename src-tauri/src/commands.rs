@@ -2,7 +2,9 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use portside_core::{build_servers, restart, scan, stop, History, Launch, Server, Socket, Stopped};
+use portside_core::{
+    build_servers, restart, scan, stop, ActionError, History, Launch, Server, Socket, Stopped,
+};
 use tauri::{AppHandle, Manager, State};
 
 #[derive(serde::Serialize)]
@@ -91,6 +93,17 @@ fn stop_blocking(
         });
 
     stop(pid, start_time).map_err(|e| e.to_string())?;
+    // Some servers leave their workers holding the port; end those too.
+    let workers = sockets
+        .iter()
+        .filter(|s| s.port == port && s.proc_info.pid == pid)
+        .flat_map(|s| &s.workers);
+    for &(worker, started) in workers {
+        match stop(worker, started) {
+            Ok(()) | Err(ActionError::Gone) => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
 
     let mut history = history.lock().map_err(|e| e.to_string())?;
     let stopped_at = now();
@@ -124,10 +137,25 @@ pub async fn stop_server(
 }
 
 #[tauri::command]
-pub async fn restart_server(history: State<'_, Mutex<History>>, port: u16) -> Result<(), String> {
-    let history = history.lock().map_err(|e| e.to_string())?;
-    let launch = history.launch(port).ok_or("Nothing to restart.")?;
-    restart(port, launch).map_err(|e| e.to_string())
+pub async fn restart_server(app: AppHandle, port: u16) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let history = app.state::<Mutex<History>>();
+        // Not held while waiting for the server: the list keeps refreshing.
+        let launch = history
+            .lock()
+            .map_err(|e| e.to_string())?
+            .launch(port)
+            .cloned()
+            .ok_or("Nothing to restart.")?;
+        let started = restart(port, &launch).map_err(|e| e.to_string())?;
+        history
+            .lock()
+            .map_err(|e| e.to_string())?
+            .mark_started(port, started);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

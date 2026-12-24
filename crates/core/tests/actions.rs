@@ -157,3 +157,35 @@ fn history_forgets_a_port_that_is_live_again() {
     assert!(h.visible(&[server_on(3000)]).is_empty());
     assert!(h.visible(&[]).is_empty());
 }
+
+#[test]
+fn restart_reports_a_command_that_exits_at_once() {
+    let exe = std::env::current_exe().unwrap();
+    let dies = launch(
+        &[exe.to_str().unwrap(), "--no-such-flag"],
+        std::env::current_dir().unwrap(),
+    );
+    assert!(matches!(
+        restart(free_port(), &dies),
+        Err(ActionError::Exited(_))
+    ));
+}
+
+#[test]
+fn a_server_still_booting_is_shown_as_starting() {
+    let exe = std::env::current_exe().unwrap();
+    // Runs, but never listens: PORTSIDE_TEST_SERVE is not set for the port we watch.
+    let mut slow = launch(
+        &[exe.to_str().unwrap(), "serve_helper", "--exact"],
+        std::env::current_dir().unwrap(),
+    );
+    slow.env = vec![OsString::from(format!(
+        "PORTSIDE_TEST_SERVE={}",
+        free_port()
+    ))];
+    let started = restart(free_port(), &slow).unwrap();
+    let mut h = History::default();
+    h.record(&server_on(3000), Some(slow), 10);
+    h.mark_started(3000, started);
+    assert!(h.visible(&[])[0].starting);
+}

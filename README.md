@@ -7,7 +7,8 @@ project they came from. Open one, stop it, or start it again.
 
 - Named after the project folder, not a process ID
 - Flags dev servers that have been running for a day or more
-- Asks before stopping databases and anything you didn't start
+- Stops familiar dev servers in one click, and asks first for databases,
+  other people's processes and programs it does not recognise
 - Desktop apps that happen to listen on a port are tucked under "Other apps"
 
 "Portside" is a working name.
@@ -34,6 +35,8 @@ To build an installer: `cargo install tauri-cli --version "^2" --locked`, then
   not appear.
 - **Restart:** some programs rewrite their own command line, so Portside cannot
   run them again and says so.
+- **Workers on Linux:** servers that rename their worker processes, such as
+  nginx or gunicorn, may be listed by a worker rather than the main process.
 - **Unsigned builds:** macOS and Windows warn before opening them.
 
 Windows and Linux builds are new and have had little testing.

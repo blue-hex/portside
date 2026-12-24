@@ -7,6 +7,8 @@ const ON_WINDOWS = navigator.userAgent.includes("Windows");
 // Rows are rebuilt on every refresh, so what they show in passing lives here.
 const busy = new Set();
 const errors = new Map();
+// A list that moves under the pointer puts Stop on the wrong row.
+let pointerOverList = false;
 
 function duration(seconds) {
   if (seconds < 60) return `${seconds}s`;
@@ -78,6 +80,14 @@ function cell(className, text = "", title = "") {
   return span;
 }
 
+// Stopping the row takes these down too, so say so before anyone clicks.
+function projectCell(server) {
+  const name = server.project ?? "—";
+  const extra = server.also_on.map((port) => `:${port}`).join(" ");
+  if (!extra) return cell("project", name, server.project ?? "");
+  return cell("project", `${name}  +${extra}`, `Also on ${extra}. Stop closes these too.`);
+}
+
 function runningRow(server) {
   const row = document.createElement("li");
   row.classList.toggle("stale", server.stale);
@@ -86,7 +96,7 @@ function runningRow(server) {
     cell("dot"),
     cell("port", `:${server.port}`),
     cell("kind", server.kind, server.kind),
-    cell("project", server.project ?? "—", server.project ?? ""),
+    projectCell(server),
     cell("age", age, server.stale ? "Running for a day or more" : ""),
   );
   const open = button("Open", server.port, () => act(server.port, "open_server"));
@@ -104,7 +114,8 @@ function stoppedRow(entry) {
   text.style.gridColumn = "3 / 6";
   row.append(cell("dot"), cell("port", `:${entry.port}`), text);
   const restart = button("Restart", entry.port, () => act(entry.port, "restart_server"));
-  actions(row, entry.port, entry.restartable ? [restart] : []);
+  const starting = cell("age", "starting…");
+  actions(row, entry.port, entry.starting ? [starting] : entry.restartable ? [restart] : []);
   return row;
 }
 
@@ -118,9 +129,11 @@ function render({ running, stopped }) {
   $("#other ul").replaceChildren(...other.map(runningRow));
 }
 
-async function refresh() {
+async function refresh({ quiet = false } = {}) {
   try {
-    render(await invoke("list_servers"));
+    const snapshot = await invoke("list_servers");
+    if (quiet && pointerOverList) return;
+    render(snapshot);
     $("#error").hidden = true;
   } catch (error) {
     $("#error").textContent = String(error);
@@ -129,7 +142,16 @@ async function refresh() {
 }
 
 // A hidden window is not worth scanning for.
-setInterval(() => document.visibilityState === "visible" && refresh(), REFRESH_MS);
-document.addEventListener("visibilitychange", refresh);
-window.addEventListener("focus", refresh);
+setInterval(() => document.visibilityState === "visible" && refresh({ quiet: true }), REFRESH_MS);
+for (const list of [$("#servers"), $("#other")]) {
+  list.addEventListener("mouseenter", () => (pointerOverList = true));
+  list.addEventListener("mouseleave", () => (pointerOverList = false));
+}
+// A window hidden from under the pointer gets no mouseleave.
+const reopened = () => {
+  pointerOverList = false;
+  refresh();
+};
+document.addEventListener("visibilitychange", reopened);
+window.addEventListener("focus", reopened);
 refresh();

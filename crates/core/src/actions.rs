@@ -3,6 +3,8 @@ use std::ffi::{OsStr, OsString};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -10,9 +12,13 @@ use crate::scan::{is_running, signal};
 use crate::Server;
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
+const START_TIMEOUT: Duration = Duration::from_secs(10);
+/// A command that exits cleanly may have left a background server starting up.
+const DAEMON_GRACE: Duration = Duration::from_secs(3);
 
 /// What is needed to run a stopped server again. Holds its environment, so it
 /// is deliberately neither serializable nor printable.
+#[derive(Clone)]
 pub struct Launch {
     pub argv: Vec<OsString>,
     pub cwd: PathBuf,
@@ -27,6 +33,7 @@ pub enum ActionError {
     FolderGone,
     PortInUse,
     NotRestartable(String),
+    Exited(Option<i32>),
 }
 
 impl std::fmt::Display for ActionError {
@@ -38,6 +45,8 @@ impl std::fmt::Display for ActionError {
             Self::FolderGone => f.write_str("Its folder no longer exists."),
             Self::PortInUse => f.write_str("Something else is using that port."),
             Self::NotRestartable(why) => write!(f, "Cannot restart it: {why}"),
+            Self::Exited(Some(code)) => write!(f, "It exited straight away (code {code})."),
+            Self::Exited(None) => f.write_str("It was killed straight away."),
         }
     }
 }
@@ -102,7 +111,13 @@ fn resolve(argv0: &OsStr, cwd: &Path, env: &[OsString]) -> Option<PathBuf> {
     })
 }
 
-pub fn restart(port: u16, launch: &Launch) -> Result<(), ActionError> {
+/// A command that was run again and had not exited when last heard from.
+pub struct Started {
+    exited: Arc<AtomicBool>,
+}
+
+/// Runs the command again and waits, for a while, for it to take the port.
+pub fn restart(port: u16, launch: &Launch) -> Result<Started, ActionError> {
     if !launch.cwd.is_dir() {
         return Err(ActionError::FolderGone);
     }
@@ -149,8 +164,36 @@ pub fn restart(port: u16, launch: &Launch) -> Result<(), ActionError> {
         .spawn()
         .map_err(|e| ActionError::NotRestartable(e.to_string()))?;
     // Reap it when it exits, so it never lingers as a zombie.
-    thread::spawn(move || child.wait());
-    Ok(())
+    let exited = Arc::new(AtomicBool::new(false));
+    let (sender, exit) = mpsc::channel();
+    let flag = exited.clone();
+    thread::spawn(move || {
+        let status = child.wait();
+        flag.store(true, Ordering::SeqCst);
+        let _ = sender.send(status);
+    });
+
+    let mut deadline = Instant::now() + START_TIMEOUT;
+    let mut status = None;
+    while !port_in_use(port) {
+        if status.is_none() {
+            if let Ok(Ok(ended)) = exit.try_recv() {
+                if !ended.success() {
+                    return Err(ActionError::Exited(ended.code()));
+                }
+                deadline = Instant::now() + DAEMON_GRACE;
+                status = Some(ended);
+            }
+        }
+        if Instant::now() >= deadline {
+            match status {
+                Some(ended) => return Err(ActionError::Exited(ended.code())),
+                None => break, // still booting
+            }
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Ok(Started { exited })
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -159,12 +202,20 @@ pub struct Stopped {
     pub project: Option<String>,
     pub stopped_at: u64,
     pub restartable: bool,
+    /// Restarted, but not listening yet.
+    pub starting: bool,
+}
+
+struct Entry {
+    stopped: Stopped,
+    launch: Option<Launch>,
+    started: Option<Started>,
 }
 
 /// Servers stopped from Portside. In memory only.
 #[derive(Default)]
 pub struct History {
-    entries: BTreeMap<u16, (Stopped, Option<Launch>)>,
+    entries: BTreeMap<u16, Entry>,
 }
 
 impl History {
@@ -174,17 +225,38 @@ impl History {
             project: server.project.clone(),
             stopped_at: now,
             restartable: launch.as_ref().is_some_and(|l| !l.argv.is_empty()),
+            starting: false,
         };
-        self.entries.insert(server.port, (stopped, launch));
+        let entry = Entry {
+            stopped,
+            launch,
+            started: None,
+        };
+        self.entries.insert(server.port, entry);
+    }
+
+    pub fn mark_started(&mut self, port: u16, started: Started) {
+        if let Some(entry) = self.entries.get_mut(&port) {
+            entry.started = Some(started);
+        }
     }
 
     pub fn visible(&mut self, live: &[Server]) -> Vec<Stopped> {
         self.entries
             .retain(|port, _| !live.iter().any(|s| s.port == *port));
-        self.entries.values().map(|(s, _)| s.clone()).collect()
+        self.entries
+            .values()
+            .map(|entry| Stopped {
+                starting: entry
+                    .started
+                    .as_ref()
+                    .is_some_and(|s| !s.exited.load(Ordering::SeqCst)),
+                ..entry.stopped.clone()
+            })
+            .collect()
     }
 
     pub fn launch(&self, port: u16) -> Option<&Launch> {
-        self.entries.get(&port)?.1.as_ref()
+        self.entries.get(&port)?.launch.as_ref()
     }
 }

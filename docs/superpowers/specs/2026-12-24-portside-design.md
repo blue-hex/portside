@@ -47,6 +47,9 @@ Starting projects that were never running, log viewing, Docker container managem
 - Ports found with the `listeners` crate, process details with `sysinfo`.
 - "Forgotten" means running for 24 hours or more.
 - "Didn't start" means owned by another user, or not traceable to a project folder.
+- One-click stop is only for recognised runtimes and dev tools inside a project; anything else asks, including compiled binaries.
+- Desktop apps that listen on a port are listed under "Other apps" and never flagged as forgotten.
+- A server made of several processes is one row, and Stop ends them together.
 - Restart reruns the same command in the same folder with the same environment. Stopped entries are kept in memory only, until the app quits, so no environment variables are written to disk.
 - The list refreshes every 3 seconds while the window is open.
 - Open goes to `http://localhost:<port>`, and is hidden for databases.

@@ -33,6 +33,8 @@ pub struct ProcInfo {
 pub struct Socket {
     pub port: u16,
     pub proc_info: ProcInfo,
+    /// (pid, start time) of its workers holding the same port.
+    pub workers: Vec<(u32, u64)>,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -81,18 +83,27 @@ pub fn build_servers(
             let project = info.cwd.as_deref().and_then(|c| project_name(c, home));
             let name = info.name.trim_end_matches(".exe").to_lowercase();
             let is_database = DATABASES.contains(&name.as_str());
-            let is_dev = project.is_some() || is_database || RUNTIMES.contains(&name.as_str());
+            let kind = kind(info);
+            // "python3.12" is still Python.
+            let family = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+            let is_server_tool = ["vite", "next"].contains(&kind.as_str())
+                || RUNTIMES.contains(&name.as_str())
+                || RUNTIMES.contains(&family);
+            let is_dev = project.is_some() || is_database || is_server_tool;
             let uptime_secs = now.saturating_sub(info.start_time);
             Server {
                 port,
                 pid,
                 start_time: info.start_time,
-                kind: kind(info),
+                kind,
                 uptime_secs,
                 stale: is_dev && uptime_secs >= STALE_AFTER_SECS,
                 is_database,
                 is_dev,
-                needs_confirm: is_database || !info.owned_by_me || project.is_none(),
+                needs_confirm: is_database
+                    || !info.owned_by_me
+                    || project.is_none()
+                    || !is_server_tool,
                 also_on: rows
                     .keys()
                     .filter(|&&(p, other)| other == pid && p != port)
@@ -112,6 +123,7 @@ mod tests {
     fn sock(port: u16, pid: u32, name: &str, cwd: &Path) -> Socket {
         Socket {
             port,
+            workers: vec![],
             proc_info: ProcInfo {
                 pid,
                 name: name.into(),
@@ -205,5 +217,14 @@ mod tests {
         ] {
             assert!(build_servers(&[s], 2_000, None, 1)[0].is_dev);
         }
+    }
+
+    #[test]
+    fn unfamiliar_programs_ask_even_inside_a_project() {
+        let (_t, shop) = shop();
+        let v = build_servers(&[sock(3000, 2, "claude", &shop)], 2_000, None, 1);
+        assert!(v[0].is_dev && v[0].needs_confirm);
+        let v = build_servers(&[sock(3000, 2, "python3.12", &shop)], 2_000, None, 1);
+        assert!(!v[0].needs_confirm);
     }
 }
