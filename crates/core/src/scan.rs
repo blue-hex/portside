@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
 use listeners::{Protocol, SocketState};
-use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{
+    Pid, Process, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, Signal, System,
+};
 
 use crate::{ProcInfo, Socket};
 
@@ -71,4 +73,32 @@ pub fn process_start_time(pid: u32) -> Option<u64> {
     let pid = Pid::from_u32(pid);
     let system = load(&[pid], ProcessRefreshKind::nothing().without_tasks()).ok()?;
     system.process(pid).map(Process::start_time)
+}
+
+/// Whether the process that started at `start_time` still runs. A zombie does not.
+pub(crate) fn is_running(pid: u32, start_time: u64) -> bool {
+    let pid = Pid::from_u32(pid);
+    load(&[pid], ProcessRefreshKind::nothing().without_tasks())
+        .ok()
+        .and_then(|system| {
+            system
+                .process(pid)
+                .map(|p| p.start_time() == start_time && p.status() != ProcessStatus::Zombie)
+        })
+        .unwrap_or(false)
+}
+
+/// Asks the process to end: SIGTERM on Unix, terminate on Windows.
+pub(crate) fn signal(pid: u32) -> bool {
+    let pid = Pid::from_u32(pid);
+    let Ok(system) = load(&[pid], ProcessRefreshKind::nothing().without_tasks()) else {
+        return false;
+    };
+    system.process(pid).is_some_and(|p| {
+        if cfg!(windows) {
+            p.kill()
+        } else {
+            p.kill_with(Signal::Term) == Some(true)
+        }
+    })
 }
