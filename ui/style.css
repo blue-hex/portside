@@ -1,0 +1,15 @@
+:root { color-scheme: light dark; font: 13px system-ui, sans-serif; }
+body { margin: 0; padding: 8px; user-select: none; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: grid; grid-template-columns: 10px 52px 90px 1fr 52px auto; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent); }
+li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+.stopped .dot { background: none; border: 1px solid GrayText; width: 6px; height: 6px; }
+.port, .age { font-variant-numeric: tabular-nums; }
+.kind, .age { color: GrayText; }
+.stale .age { color: #d97706; font-weight: 600; }
+.actions { display: flex; gap: 4px; justify-content: end; min-width: 100px; }
+.note { grid-column: 2 / -1; color: #dc2626; white-space: normal; }
+summary { cursor: default; color: GrayText; padding: 8px 4px; }
+#empty { color: GrayText; text-align: center; }
+#error { color: #dc2626; }
