@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portside: see and stop your local dev servers</title>
+  <meta name="description" content="A free, open-source tray app for macOS, Windows and Linux that lists your local servers by project, and opens, stops and restarts them.">
+  <meta property="og:title" content="Portside: what's running on your machine?">
+  <meta property="og:description" content="Your local servers, listed by project. For macOS, Windows and Linux.">
+  <meta property="og:image" content="https://blue-hex.github.io/portside/icon.png">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="wrap nav">
+    <a class="brand" href="./"><img src="icon.png" alt="" width="28" height="28"> Portside</a>
+    <nav>
+      <a href="#download">Download</a>
+      <a href="https://github.com/blue-hex/portside">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="wrap hero">
+      <div>
+        <h1>See every local server, by project</h1>
+        <p class="lead">Portside sits in your tray or menu bar and shows what is running on your machine. Open it, stop it, or start it again.</p>
+        <p><a id="primary" class="button" href="https://github.com/blue-hex/portside/releases">Download Portside</a></p>
+        <p id="version" class="small">For macOS, Windows and Linux. Free and open source.</p>
+      </div>
+      <figure class="app" aria-label="The Portside window listing four local servers">
+        <ul>
+          <li><i></i><b>:3000</b><span>next</span><span>my-shop</span><em>2h</em><span class="act"><u>Open</u><u>Stop</u></span></li>
+          <li><i></i><b>:5173</b><span>vite</span><span>dashboard +:24678</span><em class="old">3d !</em><span class="act"><u>Open</u><u>Stop</u></span></li>
+          <li><i></i><b>:5432</b><span>postgres</span><span>—</span><em class="old">6d !</em><span class="act"><u>Stop</u></span></li>
+          <li class="off"><i></i><b>:8080</b><span class="wide">stopped 4m ago (api)</span><span class="act"><u>Restart</u></span></li>
+        </ul>
+      </figure>
+    </section>
+
+    <section class="wrap">
+      <h2>What it does</h2>
+      <div class="cards">
+        <article><h3>Names by project</h3><p>Each server is named after the folder it came from, so you can tell two copies of Vite apart.</p></article>
+        <article><h3>Flags forgotten servers</h3><p>Dev servers that have run for a day or more are marked. Desktop apps are tucked under "Other apps".</p></article>
+        <article><h3>Asks before risky stops</h3><p>Familiar dev servers stop in one click. Databases, other people's processes and unfamiliar programs ask first.</p></article>
+      </div>
+    </section>
+
+    <section class="wrap" id="download">
+      <h2>Download</h2>
+      <p>This is an early release. Builds are not code-signed, so your system will warn you the first time.</p>
+      <div class="cards">
+        <article id="macos">
+          <h3>macOS</h3>
+          <p>Apple silicon and Intel. Open the app once, then go to System Settings, Privacy &amp; Security, and choose Open Anyway.</p>
+          <p class="files"><a class="button secondary" href="https://github.com/blue-hex/portside/releases">See releases</a></p>
+        </article>
+        <article id="windows">
+          <h3>Windows</h3>
+          <p>If SmartScreen appears, choose More info, then Run anyway. Stop ends a server at once on Windows.</p>
+          <p class="files"><a class="button secondary" href="https://github.com/blue-hex/portside/releases">See releases</a></p>
+        </article>
+        <article id="linux">
+          <h3>Linux</h3>
+          <p>Choose Show Portside from the tray menu. GNOME needs the AppIndicator extension. Make the AppImage executable before running it.</p>
+          <p class="files"><a class="button secondary" href="https://github.com/blue-hex/portside/releases">See releases</a></p>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap split">
+      <div id="source">
+        <h2>Build from source</h2>
+        <p>Needs Rust 1.95 or later. On Linux, install the <a href="https://github.com/blue-hex/portside#run-from-source">system libraries</a> first.</p>
+        <pre><code>git clone https://github.com/blue-hex/portside
+cd portside
+cargo run -p portside</code></pre>
+      </div>
+      <div>
+        <h2>Privacy and limits</h2>
+        <p>The app has no account, no telemetry and makes no network calls.</p>
+        <p>On macOS and Linux, servers run by other users or root may not appear. Some programs rewrite their command line and cannot be restarted.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap small">Portside is available under the MIT or Apache-2.0 license.</footer>
+  <script type="module" src="page.js"></script>
+</body>
+</html>

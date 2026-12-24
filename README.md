@@ -13,6 +13,10 @@ project they came from. Open one, stop it, or start it again.
 
 "Portside" is a working name.
 
+## Download
+
+See [blue-hex.github.io/portside](https://blue-hex.github.io/portside/).
+
 ## Run from source
 
 Needs Rust 1.95 or later. On Linux, first install `libwebkit2gtk-4.1-dev`,

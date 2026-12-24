@@ -15,6 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -26,3 +28,5 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: Portside ${{ github.ref_name }}
           releaseDraft: true
+          # One macOS download for both Apple silicon and Intel.
+          args: ${{ runner.os == 'macOS' && '--target universal-apple-darwin' || '' }}
