@@ -35,7 +35,11 @@ fn place_at(window: &WebviewWindow, click: PhysicalPosition<f64>) {
     let right = left + f64::from(monitor.size().width);
     let x = (click.x - width / 2.0).min(right - width).max(left);
     let in_top_half = click.y < top + f64::from(monitor.size().height) / 2.0;
-    let y = if in_top_half { click.y } else { click.y - height };
+    let y = if in_top_half {
+        click.y
+    } else {
+        click.y - height
+    };
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
@@ -60,9 +64,15 @@ fn toggle(app: &AppHandle, click: PhysicalPosition<f64>) {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(Mutex::new(History::default()))
         .manage(BlurHidden::default())
-        .invoke_handler(tauri::generate_handler![commands::list_servers])
+        .invoke_handler(tauri::generate_handler![
+            commands::list_servers,
+            commands::open_server,
+            commands::stop_server,
+            commands::restart_server
+        ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);

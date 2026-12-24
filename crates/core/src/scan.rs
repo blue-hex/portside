@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 
 use listeners::{Protocol, SocketState};
-use sysinfo::{
-    Pid, Process, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, Signal, System,
-};
+use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, Signal, System};
 
 use crate::{ProcInfo, Socket};
 
@@ -33,7 +31,10 @@ pub fn scan() -> Result<Vec<Socket>, ScanError> {
         .collect();
 
     let me = Pid::from_u32(std::process::id());
-    let mut pids: Vec<Pid> = listening.iter().map(|l| Pid::from_u32(l.process.pid)).collect();
+    let mut pids: Vec<Pid> = listening
+        .iter()
+        .map(|l| Pid::from_u32(l.process.pid))
+        .collect();
     pids.push(me);
     pids.sort_unstable();
     pids.dedup();

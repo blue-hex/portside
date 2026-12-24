@@ -13,3 +13,7 @@ li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 summary { cursor: default; color: GrayText; padding: 8px 4px; }
 #empty { color: GrayText; text-align: center; }
 #error { color: #dc2626; }
+button { font: inherit; }
+dialog { max-width: 80%; border-radius: 8px; }
+dialog p { white-space: pre-line; margin-top: 0; }
+dialog menu { display: flex; gap: 8px; justify-content: end; margin: 0; padding: 0; }

@@ -2,12 +2,71 @@ const { invoke } = window.__TAURI__.core;
 
 const REFRESH_MS = 3000;
 const $ = (selector) => document.querySelector(selector);
+const ON_WINDOWS = navigator.userAgent.includes("Windows");
+
+// Rows are rebuilt on every refresh, so what they show in passing lives here.
+const busy = new Set();
+const errors = new Map();
 
 function duration(seconds) {
   if (seconds < 60) return `${seconds}s`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
   return `${Math.floor(seconds / 86400)}d`;
+}
+
+async function act(port, command, args) {
+  busy.add(port);
+  errors.delete(port);
+  await refresh();
+  try {
+    await invoke(command, { port, ...args });
+  } catch (error) {
+    errors.set(port, String(error));
+  }
+  busy.delete(port);
+  await refresh();
+}
+
+function confirmStop(server) {
+  const what = server.project ? `${server.kind} (${server.project})` : server.kind;
+  const lines = [`Stop ${what} on port ${server.port}?`];
+  if (server.also_on.length) {
+    lines.push(`This also takes down port ${server.also_on.join(", ")}.`);
+  }
+  if (ON_WINDOWS) lines.push("It ends at once, without a chance to clean up.");
+
+  const dialog = $("#confirm");
+  dialog.querySelector("p").textContent = lines.join("\n");
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "stop"), { once: true });
+  });
+}
+
+async function stopServer(server) {
+  if (server.needs_confirm && !(await confirmStop(server))) return;
+  await act(server.port, "stop_server", {
+    pid: server.pid,
+    startTime: server.start_time,
+    confirmed: server.needs_confirm,
+  });
+}
+
+function button(label, port, onClick) {
+  const element = document.createElement("button");
+  element.textContent = label;
+  element.disabled = busy.has(port);
+  element.addEventListener("click", onClick);
+  return element;
+}
+
+function actions(row, port, buttons) {
+  const box = cell("actions");
+  box.append(...buttons);
+  row.append(box);
+  if (errors.has(port)) row.append(cell("note", errors.get(port)));
 }
 
 // Folder and process names are untrusted: only ever set them as text.
@@ -29,8 +88,10 @@ function runningRow(server) {
     cell("kind", server.kind, server.kind),
     cell("project", server.project ?? "—", server.project ?? ""),
     cell("age", age, server.stale ? "Running for a day or more" : ""),
-    cell("actions"),
   );
+  const open = button("Open", server.port, () => act(server.port, "open_server"));
+  const stop = button("Stop", server.port, () => stopServer(server));
+  actions(row, server.port, server.is_database ? [stop] : [open, stop]);
   return row;
 }
 
@@ -41,7 +102,9 @@ function stoppedRow(entry) {
   const project = entry.project ? ` (${entry.project})` : "";
   const text = cell("project", `stopped ${ago} ago${project}`);
   text.style.gridColumn = "3 / 6";
-  row.append(cell("dot"), cell("port", `:${entry.port}`), text, cell("actions"));
+  row.append(cell("dot"), cell("port", `:${entry.port}`), text);
+  const restart = button("Restart", entry.port, () => act(entry.port, "restart_server"));
+  actions(row, entry.port, entry.restartable ? [restart] : []);
   return row;
 }
 

@@ -186,7 +186,12 @@ mod tests {
 
     #[test]
     fn desktop_apps_are_not_dev_servers_and_never_stale() {
-        let v = build_servers(&[sock(7000, 11, "ControlCenter", Path::new("/"))], 900_000, None, 1);
+        let v = build_servers(
+            &[sock(7000, 11, "ControlCenter", Path::new("/"))],
+            900_000,
+            None,
+            1,
+        );
         assert!(!v[0].is_dev && !v[0].stale);
     }
 

@@ -125,10 +125,12 @@ pub fn restart(port: u16, launch: &Launch) -> Result<(), ActionError> {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     if !launch.env.is_empty() {
-        command.env_clear().envs(launch.env.iter().filter_map(|pair| {
-            let (key, value) = pair.to_str()?.split_once('=')?;
-            (!key.is_empty()).then_some((key, value))
-        }));
+        command
+            .env_clear()
+            .envs(launch.env.iter().filter_map(|pair| {
+                let (key, value) = pair.to_str()?.split_once('=')?;
+                (!key.is_empty()).then_some((key, value))
+            }));
     }
     // Detach, so quitting Portside does not take the server with it.
     #[cfg(unix)]
