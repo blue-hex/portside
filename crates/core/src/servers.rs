@@ -14,6 +14,10 @@ const DATABASES: [&str; 6] = [
     "memcached",
 ];
 
+const RUNTIMES: [&str; 9] = [
+    "node", "bun", "deno", "php", "python", "python3", "ruby", "java", "dotnet",
+];
+
 #[derive(Clone)]
 pub struct ProcInfo {
     pub pid: u32,
@@ -41,6 +45,8 @@ pub struct Server {
     pub uptime_secs: u64,
     pub stale: bool,
     pub is_database: bool,
+    /// Belongs to a project, or is a database or language runtime.
+    pub is_dev: bool,
     pub needs_confirm: bool,
     pub also_on: Vec<u16>,
 }
@@ -73,7 +79,9 @@ pub fn build_servers(
     rows.iter()
         .map(|(&(port, pid), info)| {
             let project = info.cwd.as_deref().and_then(|c| project_name(c, home));
-            let is_database = DATABASES.contains(&info.name.trim_end_matches(".exe"));
+            let name = info.name.trim_end_matches(".exe").to_lowercase();
+            let is_database = DATABASES.contains(&name.as_str());
+            let is_dev = project.is_some() || is_database || RUNTIMES.contains(&name.as_str());
             let uptime_secs = now.saturating_sub(info.start_time);
             Server {
                 port,
@@ -81,8 +89,9 @@ pub fn build_servers(
                 start_time: info.start_time,
                 kind: kind(info),
                 uptime_secs,
-                stale: uptime_secs >= STALE_AFTER_SECS,
+                stale: is_dev && uptime_secs >= STALE_AFTER_SECS,
                 is_database,
+                is_dev,
                 needs_confirm: is_database || !info.owned_by_me || project.is_none(),
                 also_on: rows
                     .keys()
@@ -173,5 +182,23 @@ mod tests {
     fn leaves_itself_out() {
         let (_t, shop) = shop();
         assert!(build_servers(&[sock(1420, 1, "portside", &shop)], 2_000, None, 1).is_empty());
+    }
+
+    #[test]
+    fn desktop_apps_are_not_dev_servers_and_never_stale() {
+        let v = build_servers(&[sock(7000, 11, "ControlCenter", Path::new("/"))], 900_000, None, 1);
+        assert!(!v[0].is_dev && !v[0].stale);
+    }
+
+    #[test]
+    fn projects_runtimes_and_databases_are_dev_servers() {
+        let (_t, shop) = shop();
+        for s in [
+            sock(1, 2, "anything", &shop),
+            sock(2, 3, "Python", Path::new("/")),
+            sock(3, 4, "redis-server", Path::new("/")),
+        ] {
+            assert!(build_servers(&[s], 2_000, None, 1)[0].is_dev);
+        }
     }
 }
